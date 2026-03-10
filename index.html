@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Proctor Event Logger</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c0f;
+    --surface: #0f1318;
+    --surface2: #141920;
+    --border: #1e2d3d;
+    --amber: #f0a500;
+    --amber-dim: #7a5200;
+    --red: #ff3b3b;
+    --red-dim: #6b1010;
+    --green: #00d97e;
+    --green-dim: #004d2c;
+    --blue: #3b9eff;
+    --blue-dim: #0a2e55;
+    --cyan: #00e5ff;
+    --text: #c8d8e8;
+    --text-dim: #4a6070;
+    --mono: 'Share Tech Mono', monospace;
+    --display: 'Orbitron', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0,100,200,0.08) 0%, transparent 70%);
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.03) 2px,
+      rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-icon {
+    width: 36px; height: 36px;
+    border: 2px solid var(--amber);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    box-shadow: 0 0 12px rgba(240,165,0,0.3);
+    animation: pulse-border 3s ease-in-out infinite;
+  }
+
+  @keyframes pulse-border {
+    0%, 100% { box-shadow: 0 0 12px rgba(240,165,0,0.3); }
+    50% { box-shadow: 0 0 20px rgba(240,165,0,0.6); }
+  }
+
+  .logo h1 {
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: var(--amber);
+    text-transform: uppercase;
+  }
+
+  .logo span {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    display: block;
+    margin-top: 2px;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .session-timer {
+    font-family: var(--display);
+    font-size: 20px;
+    color: var(--cyan);
+    letter-spacing: 2px;
+  }
+
+  .status-badge {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--green);
+    text-transform: uppercase;
+  }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: blink 1.5s ease-in-out infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.2; }
+  }
+
+  .risk-level {
+    font-family: var(--display);
+    font-size: 10px;
+    padding: 4px 12px;
+    border-radius: 4px;
+    letter-spacing: 2px;
+    border: 1px solid;
+    transition: all 0.4s;
+  }
+
+  .risk-low    { color: var(--green); border-color: var(--green);   background: rgba(0,217,126,0.08); }
+  .risk-medium { color: var(--amber); border-color: var(--amber);   background: rgba(240,165,0,0.08); }
+  .risk-high   { color: var(--red);   border-color: var(--red);     background: rgba(255,59,59,0.08); animation: flash-risk 0.8s infinite; }
+
+  @keyframes flash-risk {
+    0%, 100% { background: rgba(255,59,59,0.08); }
+    50% { background: rgba(255,59,59,0.2); }
+  }
+
+  /* ── Main Grid ── */
+  .main {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 0;
+    height: calc(100vh - 70px);
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 20px 0;
+  }
+
+  .sidebar::-webkit-scrollbar { width: 4px; }
+  .sidebar::-webkit-scrollbar-track { background: transparent; }
+  .sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .section-title {
+    font-family: var(--display);
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--text-dim);
+    padding: 0 20px 10px;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 8px;
+  }
+
+  .section-title:not(:first-child) {
+    margin-top: 20px;
+  }
+
+  .stat-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    cursor: default;
+    transition: background 0.2s;
+    border-left: 2px solid transparent;
+  }
+
+  .stat-card:hover { background: var(--surface2); }
+
+  .stat-card.triggered {
+    animation: highlight 0.6s ease-out;
+  }
+
+  @keyframes highlight {
+    0% { background: rgba(240,165,0,0.15); }
+    100% { background: transparent; }
+  }
+
+  .stat-left {
+    display: flex; align-items: center; gap: 10px;
+  }
+
+  .stat-icon { font-size: 14px; width: 20px; text-align: center; }
+
+  .stat-label {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.5px;
+  }
+
+  .stat-value {
+    font-family: var(--display);
+    font-size: 16px;
+    font-weight: 700;
+    transition: color 0.3s;
+  }
+
+  .val-zero   { color: var(--text-dim); }
+  .val-low    { color: var(--green); }
+  .val-medium { color: var(--amber); }
+  .val-high   { color: var(--red); }
+
+  .indicator {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 20px;
+    font-size: 11px;
+    border-left: 2px solid transparent;
+    transition: all 0.3s;
+  }
+
+  .indicator .ind-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: all 0.3s;
+    flex-shrink: 0;
+  }
+
+  .indicator .ind-label { color: var(--text-dim); transition: color 0.3s; }
+
+  .indicator.active .ind-dot  { background: var(--red); box-shadow: 0 0 6px var(--red); animation: blink 1s infinite; }
+  .indicator.active .ind-label { color: var(--red); }
+  .indicator.active { border-left-color: var(--red); background: rgba(255,59,59,0.05); }
+
+  .indicator.ok .ind-dot  { background: var(--green); }
+  .indicator.ok .ind-label { color: var(--green); }
+  .indicator.ok { border-left-color: var(--green); }
+
+  /* ── Right Panel ── */
+  .right-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── Alert Banner ── */
+  #alert-banner {
+    display: none;
+    padding: 10px 24px;
+    background: rgba(255,59,59,0.12);
+    border-bottom: 1px solid rgba(255,59,59,0.4);
+    color: var(--red);
+    font-size: 12px;
+    letter-spacing: 1px;
+    align-items: center;
+    gap: 10px;
+    animation: slide-in 0.3s ease-out;
+  }
+
+  #alert-banner.show { display: flex; }
+
+  @keyframes slide-in {
+    from { transform: translateY(-10px); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+  }
+
+  /* ── Event Log ── */
+  .log-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .log-header-left {
+    display: flex; align-items: center; gap: 10px;
+    font-family: var(--display);
+    font-size: 11px;
+    color: var(--amber);
+    letter-spacing: 2px;
+  }
+
+  .log-count {
+    background: var(--amber);
+    color: var(--bg);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 10px;
+    font-family: var(--display);
+  }
+
+  .btn-clear {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+  }
+
+  .btn-clear:hover {
+    border-color: var(--red);
+    color: var(--red);
+  }
+
+  #event-log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 0;
+    background: var(--bg);
+  }
+
+  #event-log::-webkit-scrollbar { width: 4px; }
+  #event-log::-webkit-scrollbar-track { background: transparent; }
+  #event-log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .log-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 200px;
+    gap: 12px;
+    color: var(--text-dim);
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+
+  .log-empty-icon { font-size: 32px; opacity: 0.3; }
+
+  .log-entry {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 9px 24px;
+    border-bottom: 1px solid rgba(30,45,61,0.4);
+    animation: entry-in 0.3s ease-out;
+    transition: background 0.2s;
+  }
+
+  .log-entry:hover { background: var(--surface); }
+
+  @keyframes entry-in {
+    from { transform: translateX(-8px); opacity: 0; }
+    to   { transform: translateX(0);   opacity: 1; }
+  }
+
+  .log-time {
+    font-size: 10px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    padding-top: 1px;
+    min-width: 72px;
+  }
+
+  .log-badge {
+    font-size: 9px;
+    font-family: var(--display);
+    padding: 2px 8px;
+    border-radius: 3px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    margin-top: 1px;
+  }
+
+  .badge-nav    { background: rgba(59,158,255,0.15); color: var(--blue);  border: 1px solid rgba(59,158,255,0.3); }
+  .badge-input  { background: rgba(0,229,255,0.12);  color: var(--cyan);  border: 1px solid rgba(0,229,255,0.25); }
+  .badge-screen { background: rgba(240,165,0,0.15);  color: var(--amber); border: 1px solid rgba(240,165,0,0.3); }
+  .badge-audio  { background: rgba(0,217,126,0.12);  color: var(--green); border: 1px solid rgba(0,217,126,0.25); }
+  .badge-threat { background: rgba(255,59,59,0.15);  color: var(--red);   border: 1px solid rgba(255,59,59,0.3); animation: flash-badge 1s infinite; }
+
+  @keyframes flash-badge {
+    0%, 100% { background: rgba(255,59,59,0.15); }
+    50%       { background: rgba(255,59,59,0.30); }
+  }
+
+  .log-msg {
+    font-size: 12px;
+    color: var(--text);
+    line-height: 1.4;
+    flex: 1;
+  }
+
+  .log-msg .detail {
+    color: var(--text-dim);
+    font-size: 11px;
+    margin-top: 2px;
+  }
+
+  /* ── Keystroke Heatmap ── */
+  .bottom-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    border-top: 1px solid var(--border);
+  }
+
+  .mini-panel {
+    background: var(--surface);
+    padding: 12px 20px;
+  }
+
+  .mini-label {
+    font-size: 9px;
+    font-family: var(--display);
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .typing-bar {
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .typing-rate {
+    font-family: var(--display);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--cyan);
+  }
+
+  .typing-unit { font-size: 10px; color: var(--text-dim); }
+
+  .progress-track {
+    flex: 1;
+    height: 4px;
+    background: var(--surface2);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--cyan);
+    transition: width 0.5s ease;
+    box-shadow: 0 0 8px rgba(0,229,255,0.5);
+  }
+
+  .focus-ring {
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .focus-pct {
+    font-family: var(--display);
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  .activity-dots {
+    display: flex; gap: 3px; flex-wrap: wrap; max-width: 120px;
+  }
+
+  .adot {
+    width: 6px; height: 6px;
+    border-radius: 1px;
+    background: var(--surface2);
+    transition: background 0.3s;
+  }
+
+  .adot.on { background: var(--green); }
+  .adot.off { background: var(--red-dim); }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .main { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .bottom-bar { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🛡️</div>
+    <div>
+      <h1>ProctorWatch</h1>
+      <span>Exam Integrity Monitor v2.4</span>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="session-timer" id="session-timer">00:00:00</div>
+    <div id="risk-badge" class="risk-level risk-low">LOW RISK</div>
+    <div class="status-badge">
+      <div class="status-dot"></div>
+      <span>MONITORING</span>
+    </div>
+  </div>
+</header>
+
+<!-- ALERT BANNER -->
+<div id="alert-banner">
+  <span>⚠</span>
+  <span id="alert-text">Suspicious activity detected</span>
+</div>
+
+<!-- MAIN LAYOUT -->
+<div class="main">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+
+    <div class="section-title">📊 Browser & Navigation</div>
+    <div class="stat-card" id="card-tab">
+      <div class="stat-left"><span class="stat-icon">🔀</span><span class="stat-label">Tab Switches</span></div>
+      <span class="stat-value val-zero" id="val-tab">0</span>
+    </div>
+    <div class="stat-card" id="card-blur">
+      <div class="stat-left"><span class="stat-icon">👁️</span><span class="stat-label">Focus Lost</span></div>
+      <span class="stat-value val-zero" id="val-blur">0</span>
+    </div>
+    <div class="stat-card" id="card-resize">
+      <div class="stat-left"><span class="stat-icon">⤡</span><span class="stat-label">Window Resized</span></div>
+      <span class="stat-value val-zero" id="val-resize">0</span>
+    </div>
+    <div class="stat-card" id="card-fullscreen">
+      <div class="stat-left"><span class="stat-icon">⛶</span><span class="stat-label">Fullscreen Exit</span></div>
+      <span class="stat-value val-zero" id="val-fullscreen">0</span>
+    </div>
+
+    <div class="section-title">⌨️ Input Monitoring</div>
+    <div class="stat-card" id="card-copy">
+      <div class="stat-left"><span class="stat-icon">📋</span><span class="stat-label">Copy Attempts</span></div>
+      <span class="stat-value val-zero" id="val-copy">0</span>
+    </div>
+    <div class="stat-card" id="card-paste">
+      <div class="stat-left"><span class="stat-icon">📌</span><span class="stat-label">Paste Attempts</span></div>
+      <span class="stat-value val-zero" id="val-paste">0</span>
+    </div>
+    <div class="stat-card" id="card-cut">
+      <div class="stat-left"><span class="stat-icon">✂️</span><span class="stat-label">Cut Attempts</span></div>
+      <span class="stat-value val-zero" id="val-cut">0</span>
+    </div>
+    <div class="stat-card" id="card-rightclick">
+      <div class="stat-left"><span class="stat-icon">🖱️</span><span class="stat-label">Right Clicks</span></div>
+      <span class="stat-value val-zero" id="val-rightclick">0</span>
+    </div>
+    <div class="stat-card" id="card-hotkey">
+      <div class="stat-left"><span class="stat-icon">🔑</span><span class="stat-label">Hotkey Blocks</span></div>
+      <span class="stat-value val-zero" id="val-hotkey">0</span>
+    </div>
+
+    <div class="section-title">🖥️ Screen & System</div>
+    <div class="indicator ok" id="ind-devtools">
+      <span class="ind-dot"></span><span class="ind-label">DevTools Closed</span>
+    </div>
+    <div class="indicator ok" id="ind-print">
+      <span class="ind-dot"></span><span class="ind-label">PrintScreen Clear</span>
+    </div>
+    <div class="indicator ok" id="ind-visibility">
+      <span class="ind-dot"></span><span class="ind-label">Tab Visible</span>
+    </div>
+
+    <div class="section-title">🎧 Audio & Activity</div>
+    <div class="stat-card" id="card-idle">
+      <div class="stat-left"><span class="stat-icon">💤</span><span class="stat-label">Idle Periods</span></div>
+      <span class="stat-value val-zero" id="val-idle">0</span>
+    </div>
+    <div class="stat-card" id="card-keys">
+      <div class="stat-left"><span class="stat-icon">⌨️</span><span class="stat-label">Keystrokes</span></div>
+      <span class="stat-value val-zero" id="val-keys">0</span>
+    </div>
+    <div class="stat-card" id="card-mouse">
+      <div class="stat-left"><span class="stat-icon">🖱️</span><span class="stat-label">Mouse Events</span></div>
+      <span class="stat-value val-zero" id="val-mouse">0</span>
+    </div>
+
+  </aside>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+
+    <!-- Log Header -->
+    <div class="log-header">
+      <div class="log-header-left">
+        📋 EVENT LOG
+        <span class="log-count" id="log-count">0</span>
+      </div>
+      <button class="btn-clear" onclick="clearLog()">CLEAR LOG</button>
+    </div>
+
+    <!-- Log Entries -->
+    <div id="event-log">
+      <div class="log-empty" id="log-empty">
+        <div class="log-empty-icon">🔍</div>
+        <div>Monitoring active — no events recorded yet</div>
+        <div style="font-size:10px; opacity:0.5">Try switching tabs, pressing keys, or right-clicking</div>
+      </div>
+    </div>
+
+    <!-- Bottom Stats Bar -->
+    <div class="bottom-bar">
+      <div class="mini-panel">
+        <div class="mini-label">⌨ Typing Rate</div>
+        <div class="typing-bar">
+          <span class="typing-rate" id="typing-rate">0</span>
+          <span class="typing-unit">kpm</span>
+          <div class="progress-track">
+            <div class="progress-fill" id="typing-bar-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+      <div class="mini-panel">
+        <div class="mini-label">👁 Focus Score</div>
+        <div class="focus-ring">
+          <span class="focus-pct" id="focus-score" style="color: var(--green)">100%</span>
+          <div style="font-size:10px; color: var(--text-dim)">window<br>focused</div>
+        </div>
+      </div>
+      <div class="mini-panel">
+        <div class="mini-label">📈 Activity Map</div>
+        <div class="activity-dots" id="activity-dots">
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════
+const counts = {
+  tab: 0, blur: 0, resize: 0, fullscreen: 0,
+  copy: 0, paste: 0, cut: 0, rightclick: 0, hotkey: 0,
+  idle: 0, keys: 0, mouse: 0
+};
+
+let totalEvents   = 0;
+let riskScore     = 0;
+let sessionStart  = Date.now();
+let lastActivity  = Date.now();
+let isIdle        = false;
+let focusTime     = 0;
+let blurTime      = 0;
+let sessionFocused = true;
+let focusStart    = Date.now();
+
+// Typing rate tracking
+let keystrokesInWindow = [];
+const KPM_WINDOW = 10000; // 10 second window
+
+// Activity map (last 30 seconds)
+let activitySlots = new Array(30).fill(0); // 0=unknown, 1=active, 2=idle
+
+// Init activity dots
+const dotsContainer = document.getElementById('activity-dots');
+for (let i = 0; i < 30; i++) {
+  const d = document.createElement('div');
+  d.className = 'adot';
+  d.id = `adot-${i}`;
+  dotsContainer.appendChild(d);
+}
+
+// ══════════════════════════════════════════════
+//  LOGGING ENGINE
+// ══════════════════════════════════════════════
+const CATEGORIES = {
+  nav:    'badge-nav',
+  input:  'badge-input',
+  screen: 'badge-screen',
+  audio:  'badge-audio',
+  threat: 'badge-threat'
+};
+
+const LABELS = {
+  nav:    'NAVIGATION',
+  input:  'INPUT',
+  screen: 'SCREEN',
+  audio:  'ACTIVITY',
+  threat: '⚠ THREAT'
+};
+
+function logEvent(category, message, detail = '', riskAdd = 0) {
+  const empty = document.getElementById('log-empty');
+  if (empty) empty.remove();
+
+  totalEvents++;
+  riskScore = Math.min(100, riskScore + riskAdd);
+
+  const log = document.getElementById('event-log');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+
+  const now = new Date();
+  const time = now.toTimeString().slice(0, 8);
+
+  entry.innerHTML = `
+    <span class="log-time">${time}</span>
+    <span class="log-badge ${CATEGORIES[category]}">${LABELS[category]}</span>
+    <div class="log-msg">
+      ${message}
+      ${detail ? `<div class="detail">${detail}</div>` : ''}
+    </div>
+  `;
+
+  log.insertBefore(entry, log.firstChild);
+  document.getElementById('log-count').textContent = totalEvents;
+
+  updateRisk();
+  if (riskAdd >= 10) showAlert(message);
+}
+
+function updateRisk() {
+  const badge = document.getElementById('risk-badge');
+  badge.className = 'risk-level';
+
+  if (riskScore < 20) {
+    badge.classList.add('risk-low');
+    badge.textContent = 'LOW RISK';
+  } else if (riskScore < 50) {
+    badge.classList.add('risk-medium');
+    badge.textContent = 'MED RISK';
+  } else {
+    badge.classList.add('risk-high');
+    badge.textContent = 'HIGH RISK';
+  }
+}
+
+function showAlert(msg) {
+  const banner = document.getElementById('alert-banner');
+  document.getElementById('alert-text').textContent = '⚠ ' + msg;
+  banner.classList.add('show');
+  setTimeout(() => banner.classList.remove('show'), 4000);
+}
+
+function bumpStat(key, amount = 1) {
+  counts[key] += amount;
+  const el = document.getElementById(`val-${key}`);
+  if (!el) return;
+
+  el.textContent = counts[key];
+
+  const v = counts[key];
+  el.className = 'stat-value ' + (
+    v === 0 ? 'val-zero' :
+    v <= 2  ? 'val-low'  :
+    v <= 5  ? 'val-medium' :
+              'val-high'
+  );
+
+  // Flash card
+  const card = document.getElementById(`card-${key}`);
+  if (card) {
+    card.classList.remove('triggered');
+    void card.offsetWidth; // reflow
+    card.classList.add('triggered');
+  }
+}
+
+function setIndicator(id, state) {
+  // state: 'ok' | 'active' | ''
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'indicator ' + state;
+}
+
+function clearLog() {
+  const log = document.getElementById('event-log');
+  log.innerHTML = `<div class="log-empty" id="log-empty">
+    <div class="log-empty-icon">🔍</div>
+    <div>Log cleared — monitoring continues</div>
+  </div>`;
+  totalEvents = 0;
+  riskScore = 0;
+  document.getElementById('log-count').textContent = '0';
+  updateRisk();
+}
+
+// ══════════════════════════════════════════════
+//  1. TAB SWITCH / VISIBILITY
+// ══════════════════════════════════════════════
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    bumpStat('tab');
+    bumpStat('blur');
+    sessionFocused = false;
+    setIndicator('ind-visibility', 'active');
+    logEvent('threat', 'Tab switched — window hidden', 'document.visibilityState = hidden', 15);
+  } else {
+    sessionFocused = true;
+    setIndicator('ind-visibility', 'ok');
+    logEvent('nav', 'Returned to exam tab', 'document.visibilityState = visible', 0);
+  }
+});
+
+// ══════════════════════════════════════════════
+//  2. WINDOW BLUR / FOCUS
+// ══════════════════════════════════════════════
+window.addEventListener('blur', () => {
+  bumpStat('blur');
+  focusStart = null;
+  logEvent('nav', 'Window lost focus', 'window blur event fired', 8);
+});
+
+window.addEventListener('focus', () => {
+  focusStart = Date.now();
+  logEvent('nav', 'Window regained focus', 'window focus event fired', 0);
+});
+
+// ══════════════════════════════════════════════
+//  3. WINDOW RESIZE
+// ══════════════════════════════════════════════
+let resizeTimeout;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => {
+    bumpStat('resize');
+    const w = window.innerWidth, h = window.innerHeight;
+    logEvent('screen', 'Window resized', `New size: ${w}×${h}px`, 5);
+  }, 300);
+});
+
+// ══════════════════════════════════════════════
+//  4. FULLSCREEN CHANGE
+// ══════════════════════════════════════════════
+document.addEventListener('fullscreenchange', () => {
+  bumpStat('fullscreen');
+  if (!document.fullscreenElement) {
+    logEvent('screen', 'Exited fullscreen mode', 'fullscreenchange detected', 0);
+  } else {
+    logEvent('nav', 'Entered fullscreen mode', 'fullscreen mode active', 0);
+  }
+});
+
+// ══════════════════════════════════════════════
+//  5. COPY / CUT / PASTE
+// ══════════════════════════════════════════════
+document.addEventListener('copy', (e) => {
+  bumpStat('copy');
+  const sel = window.getSelection()?.toString() || '';
+  const preview = sel.length > 30 ? sel.slice(0,30) + '…' : sel;
+  logEvent('input', 'Copy detected (Ctrl+C / Cmd+C)', preview ? `Selected: "${preview}"` : 'No text selection', 8);
+  e.preventDefault();
+});
+
+document.addEventListener('cut', (e) => {
+  bumpStat('cut');
+  logEvent('input', 'Cut detected (Ctrl+X / Cmd+X)', 'Clipboard cut operation', 8);
+  e.preventDefault();
+});
+
+document.addEventListener('paste', (e) => {
+  bumpStat('paste');
+  const text = e.clipboardData?.getData('text') || '';
+  const len = text.length;
+  logEvent('threat', 'Paste detected (Ctrl+V / Cmd+V)',
+    `Clipboard data: ${len} chars${len > 50 ? ' — possible answer injection' : ''}`, 15);
+  e.preventDefault();
+});
+
+// ══════════════════════════════════════════════
+//  6. RIGHT CLICK
+// ══════════════════════════════════════════════
+document.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  bumpStat('rightclick');
+  logEvent('input', 'Right-click menu blocked', `Position: (${e.clientX}, ${e.clientY})`, 5);
+});
+
+// ══════════════════════════════════════════════
+//  7. HOTKEYS
+// ══════════════════════════════════════════════
+const BLOCKED_KEYS = {
+  'F12': 'DevTools (F12)',
+  'F5':  'Page Refresh (F5)',
+  'i':   'DevTools (Ctrl+Shift+I)',
+  'j':   'Console (Ctrl+Shift+J)',
+  'u':   'View Source (Ctrl+U)',
+  'p':   'Print (Ctrl+P)',
+  'F11': 'Fullscreen Toggle',
+};
+
+document.addEventListener('keydown', (e) => {
+  markActivity();
+  bumpStat('keys');
+
+  // Track typing rate
+  keystrokesInWindow.push(Date.now());
+
+  const key = e.key;
+  const ctrl = e.ctrlKey || e.metaKey;
+  const shift = e.shiftKey;
+
+  let blocked = false;
+  let reason = '';
+
+  if (key === 'F12') { blocked = true; reason = BLOCKED_KEYS['F12']; }
+  else if (key === 'F5')  { blocked = true; reason = BLOCKED_KEYS['F5']; }
+  else if (ctrl && shift && key === 'I') { blocked = true; reason = BLOCKED_KEYS['i']; }
+  else if (ctrl && shift && key === 'J') { blocked = true; reason = BLOCKED_KEYS['j']; }
+  else if (ctrl && key === 'u') { blocked = true; reason = BLOCKED_KEYS['u']; }
+  else if (ctrl && key === 'p') { blocked = true; reason = BLOCKED_KEYS['p']; }
+
+  if (blocked) {
+    e.preventDefault();
+    bumpStat('hotkey');
+    logEvent('threat', `Blocked hotkey: ${reason}`, `Key: "${key}" | Ctrl:${ctrl} Shift:${shift}`, 12);
+
+    // DevTools check
+    if (key === 'F12' || (ctrl && shift && (key === 'I' || key === 'J'))) {
+      setIndicator('ind-devtools', 'active');
+      setTimeout(() => setIndicator('ind-devtools', 'ok'), 3000);
+    }
+    // Print check
+    if (ctrl && key === 'p') {
+      setIndicator('ind-print', 'active');
+      setTimeout(() => setIndicator('ind-print', 'ok'), 3000);
+    }
+  }
+});
+
+// ══════════════════════════════════════════════
+//  8. MOUSE TRACKING
+// ══════════════════════════════════════════════
+let mouseSamples = [];
+let lastMouseLog = 0;
+
+document.addEventListener('mousemove', (e) => {
+  markActivity();
+  bumpStat('mouse');
+  mouseSamples.push({ x: e.clientX, y: e.clientY, t: Date.now() });
+  if (mouseSamples.length > 50) mouseSamples.shift();
+});
+
+// Detect erratic mouse movement
+setInterval(() => {
+  if (mouseSamples.length < 10) return;
+  const now = Date.now();
+  if (now - lastMouseLog < 5000) return;
+
+  // Calculate total distance traveled
+  let dist = 0;
+  for (let i = 1; i < mouseSamples.length; i++) {
+    const dx = mouseSamples[i].x - mouseSamples[i-1].x;
+    const dy = mouseSamples[i].y - mouseSamples[i-1].y;
+    dist += Math.sqrt(dx*dx + dy*dy);
+  }
+
+  if (dist > 8000) {
+    lastMouseLog = now;
+    logEvent('screen', 'Erratic mouse movement detected', `Travel distance: ${Math.round(dist)}px — possible hidden navigation`, 6);
+  }
+}, 3000);
+
+// ══════════════════════════════════════════════
+//  9. IDLE DETECTION
+// ══════════════════════════════════════════════
+function markActivity() {
+  lastActivity = Date.now();
+  if (isIdle) {
+    isIdle = false;
+    logEvent('audio', 'Activity resumed after idle period', '', 0);
+  }
+}
+
+setInterval(() => {
+  const idle = Date.now() - lastActivity;
+  if (idle > 30000 && !isIdle) {
+    isIdle = true;
+    bumpStat('idle');
+    logEvent('audio', 'Idle detected — no activity for 30s',
+      'Possible distraction or off-screen activity', 5);
+  }
+}, 5000);
+
+// ══════════════════════════════════════════════
+//  10. DEVTOOLS DETECTION (size heuristic)
+// ══════════════════════════════════════════════
+let devtoolsOpen = false;
+setInterval(() => {
+  const threshold = 160;
+  const widthDiff  = window.outerWidth  - window.innerWidth;
+  const heightDiff = window.outerHeight - window.innerHeight;
+  const isOpen = widthDiff > threshold || heightDiff > threshold;
+
+  if (isOpen && !devtoolsOpen) {
+    devtoolsOpen = true;
+    setIndicator('ind-devtools', 'active');
+    logEvent('threat', 'DevTools likely open', `Window size delta: ${widthDiff}×${heightDiff}px`, 20);
+  } else if (!isOpen && devtoolsOpen) {
+    devtoolsOpen = false;
+    setIndicator('ind-devtools', 'ok');
+    logEvent('screen', 'DevTools closed', '', 0);
+  }
+}, 1000);
+
+// ══════════════════════════════════════════════
+//  SESSION TIMER & STATS UPDATE
+// ══════════════════════════════════════════════
+function formatTime(ms) {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return [h, m, sec].map(v => String(v).padStart(2, '0')).join(':');
+}
+
+let secondTick = 0;
+
+setInterval(() => {
+  const elapsed = Date.now() - sessionStart;
+  document.getElementById('session-timer').textContent = formatTime(elapsed);
+
+  // Typing rate (keys per minute in last 10s)
+  const now = Date.now();
+  keystrokesInWindow = keystrokesInWindow.filter(t => now - t < KPM_WINDOW);
+  const kpm = Math.round(keystrokesInWindow.length * (60000 / KPM_WINDOW));
+  document.getElementById('typing-rate').textContent = kpm;
+  const fillPct = Math.min(100, kpm / 3);
+  document.getElementById('typing-bar-fill').style.width = fillPct + '%';
+
+  // Focus score
+  const totalSec = Math.max(1, Math.floor(elapsed / 1000));
+  const focusPct = Math.round((totalSec - counts.blur * 3) / totalSec * 100);
+  const clampedFocus = Math.max(0, Math.min(100, focusPct));
+  const focusEl = document.getElementById('focus-score');
+  focusEl.textContent = clampedFocus + '%';
+  focusEl.style.color = clampedFocus > 80 ? 'var(--green)' : clampedFocus > 50 ? 'var(--amber)' : 'var(--red)';
+
+  // Activity map dots (shift left, add new)
+  secondTick++;
+  if (secondTick % 1 === 0) {
+    const isActive = (now - lastActivity) < 3000;
+    activitySlots.push(isActive ? 1 : 2);
+    if (activitySlots.length > 30) activitySlots.shift();
+
+    for (let i = 0; i < 30; i++) {
+      const dot = document.getElementById(`adot-${i}`);
+      if (!dot) continue;
+      dot.className = 'adot' + (activitySlots[i] === 1 ? ' on' : activitySlots[i] === 2 ? ' off' : '');
+    }
+  }
+
+}, 1000);
+
+// ══════════════════════════════════════════════
+//  STARTUP LOG
+// ══════════════════════════════════════════════
+setTimeout(() => {
+  logEvent('nav', 'Proctoring session initialized', `Session started at ${new Date().toLocaleTimeString()}`, 0);
+  logEvent('screen', 'Environment scan complete', `Screen: ${screen.width}×${screen.height} | Color Depth: ${screen.colorDepth}bit`, 0);
+  logEvent('audio', 'Behavioral analytics engine started', 'Keystroke, mouse, and focus monitoring active', 0);
+
+  const ua = navigator.userAgent;
+  const browser = ua.includes('Chrome') ? 'Chrome' : ua.includes('Firefox') ? 'Firefox' : ua.includes('Safari') ? 'Safari' : 'Unknown';
+  logEvent('nav', `Browser detected: ${browser}`, `Platform: ${navigator.platform} | Plugins: ${navigator.plugins.length}`, 0);
+}, 100);
+</script>
+</body>
+</html>
